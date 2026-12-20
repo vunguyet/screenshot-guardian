@@ -60,14 +60,13 @@ output is never presented as real model output.
 
 ## Real model setup
 
-<!-- Real run attempted 2026-12-20 on the build VM; see RESULTS.md
-     attempt log. Weights downloaded, inference not yet run. -->
+<!-- Real run completed 2026-12-20 on the build VM; see RESULTS.md. -->
 | Item | Value |
 |---|---|
 | Model | QVAC VisionPsy2-850M |
 | Weights / quantisation | GGUF q4_k_m-imat (443 MB) + mmproj Q8 (109 MB), from `qvac/VisionPsy2-850M-GGUF` |
 | Runtime | llama.cpp `llama-mtmd-cli` via `run_visionpsy.py` — real run 2026-12-20, see RESULTS.md |
-| Hardware / latency | Build VM 4 CPU / 7.8 GiB RAM; latency not measured yet — see RESULTS.md |
+| Hardware / latency | Build VM 4 CPU / 7.8 GiB RAM; ~10 min/image on that shared-CPU VM (not representative of a normal laptop/phone), peak RSS ~850 MB — see RESULTS.md |
 
 The app talks to the model through one environment variable. Point it at
 any command that takes the image path, reads the prompt, and prints the

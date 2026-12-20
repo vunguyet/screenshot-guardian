@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screenshot Guardian — on-device scam-sign checker</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         margin: 0 auto; max-width: 960px; padding: 24px 16px 48px; line-height: 1.5; }
+  h1 { margin-bottom: 4px; }
+  .tagline { opacity: .8; margin-top: 0; }
+  #mock-banner { display: none; background: #b45309; color: #fff; font-weight: 600;
+                 border-radius: 8px; padding: 10px 14px; margin: 16px 0; }
+  #drop { border: 2px dashed #888; border-radius: 12px; padding: 40px 16px;
+          text-align: center; cursor: pointer; }
+  #drop.over { border-color: #2563eb; background: rgba(37,99,235,.08); }
+  .demos { margin: 16px 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #888;
+           background: transparent; color: inherit; cursor: pointer; }
+  button:hover { border-color: #2563eb; }
+  #preview { max-width: 100%; border: 1px solid #8884; border-radius: 8px; display: none; margin-top: 16px; }
+  #result { display: none; margin-top: 24px; }
+  .risk { display: inline-block; font-weight: 700; text-transform: uppercase;
+          padding: 4px 12px; border-radius: 999px; color: #fff; }
+  .risk-low { background: #15803d; } .risk-medium { background: #ca8a04; }
+  .risk-high { background: #ea580c; } .risk-critical { background: #dc2626; }
+  .risk-unknown { background: #6b7280; }
+  .reason { border: 1px solid #8884; border-left: 5px solid #ea580c;
+            border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+  .reason .evidence { font-family: ui-monospace, monospace; font-size: .92em;
+                      overflow-wrap: anywhere; }
+  .reason p { margin: 6px 0 0; opacity: .9; }
+  .warning { color: #b45309; font-weight: 600; }
+  pre { background: rgba(127,127,127,.12); border-radius: 8px; padding: 14px;
+        overflow-x: auto; font-size: .9em; }
+  footer { margin-top: 40px; font-size: .9em; opacity: .75; }
+</style>
+</head>
+<body>
+<h1>🛡 Screenshot Guardian</h1>
+<p class="tagline">Drop a suspicious email or message screenshot. A local
+VisionPsy2 model reads it, and a local rule engine flags scam signs.
+The image never leaves this machine.</p>
+
+<div id="mock-banner" role="alert">MOCK MODE — no VisionPsy2 model is
+configured. Demo images return recorded extractions, not real model output.</div>
+
+<div id="drop" tabindex="0">
+  <p><strong>Drag &amp; drop a screenshot here</strong>, or click to choose a file.</p>
+  <input type="file" id="file" accept="image/*" hidden>
+</div>
+
+<div class="demos">
+  <span>Synthetic demos:</span>
+  <button data-demo="demo1_fake_bank_email.png">1 · Fake bank email</button>
+  <button data-demo="demo2_fake_extension_invoice.png">2 · Fake-extension invoice</button>
+  <button data-demo="demo3_safe_invoice.png">3 · Safe invoice</button>
+</div>
+
+<img id="preview" alt="Screenshot being analysed">
+<p id="status" aria-live="polite"></p>
+
+<section id="result">
+  <h2>Result <span id="risk-badge" class="risk"></span>
+      <span id="risk-score"></span></h2>
+  <p id="warnings"></p>
+  <p id="action"></p>
+  <div id="reasons"></div>
+  <h3>Extracted JSON</h3>
+  <pre id="extraction"></pre>
+</section>
+
+<footer>
+  Warning assistant, not an absolute scam detector: it flags known signs
+  (fake extensions, brand-mismatched links, urgency/threat language,
+  OTP/money requests) and explains each one. A “low” result is not a
+  guarantee of safety — always verify through official channels.
+  Works offline once the model is downloaded; no image is uploaded.
+</footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file");
+
+fetch("/health").then(r => r.json()).then(h => {
+  if (h.mode === "mock") $("mock-banner").style.display = "block";
+}).catch(() => {});
+
+drop.addEventListener("click", () => fileInput.click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, (e) => {
+  e.preventDefault(); drop.classList.add("over");
+}));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, (e) => {
+  e.preventDefault(); drop.classList.remove("over");
+}));
+drop.addEventListener("drop", (e) => {
+  const file = e.dataTransfer.files[0];
+  if (file) analyse(file, file.name);
+});
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) analyse(fileInput.files[0], fileInput.files[0].name);
+});
+document.querySelectorAll("[data-demo]").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const name = btn.dataset.demo;
+    const blob = await (await fetch("/demo/" + name)).blob();
+    analyse(blob, name);
+  });
+});
+
+async function analyse(blob, filename) {
+  const preview = $("preview");
+  preview.src = URL.createObjectURL(blob);
+  preview.style.display = "block";
+  $("status").textContent = "Analysing " + filename + " …";
+  $("result").style.display = "none";
+  try {
+    const response = await fetch("/analyze", {
+      method: "POST",
+      headers: { "Content-Type": blob.type || "application/octet-stream",
+                 "X-Filename": encodeURIComponent(filename) },
+      body: blob
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || response.statusText);
+    render(data);
+    $("status").textContent = "";
+  } catch (err) {
+    $("status").textContent = "Analysis failed: " + err.message;
+  }
+}
+
+function render(data) {
+  if (data.mode === "mock") $("mock-banner").style.display = "block";
+  const risk = data.risk;
+  const badge = $("risk-badge");
+  badge.textContent = risk.risk_level + " risk";
+  badge.className = "risk risk-" + risk.risk_level;
+  $("risk-score").textContent =
+    risk.risk_score === null ? "(not analysed)" : "score " + risk.risk_score + "/100";
+  $("action").textContent = risk.recommended_action;
+
+  const warnings = $("warnings");
+  warnings.textContent = "";
+  (data.warnings || []).forEach(text => {
+    const line = document.createElement("div");
+    line.className = "warning";
+    line.textContent = "⚠ " + text;
+    warnings.appendChild(line);
+  });
+
+  const reasons = $("reasons");
+  reasons.textContent = "";
+  if (!risk.reasons.length && risk.risk_level !== "unknown") {
+    const ok = document.createElement("p");
+    ok.textContent = "✓ No scam signs matched the local rules.";
+    reasons.appendChild(ok);
+  }
+  risk.reasons.forEach(reason => {
+    const box = document.createElement("div");
+    box.className = "reason";
+    const title = document.createElement("strong");
+    title.textContent = reason.title + " (+" + reason.points + ")";
+    const evidence = document.createElement("div");
+    evidence.className = "evidence";
+    evidence.textContent = reason.evidence;   // textContent: evidence is untrusted
+    const why = document.createElement("p");
+    why.textContent = reason.explanation;
+    box.append(title, evidence, why);
+    reasons.appendChild(box);
+  });
+
+  $("extraction").textContent = JSON.stringify(
+    { mode: data.mode, extraction: data.extraction }, null, 2);
+  $("result").style.display = "block";
+}
+</script>
+</body>
+</html>

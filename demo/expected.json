@@ -1,0 +1,76 @@
+{
+  "demo1_fake_bank_email.png": {
+    "description": "Synthetic fake bank email: urgent account-lock threat, OTP request, brand-mismatched link (display vietcombank.com.vn, destination vietcombank-verify.example). All addresses use the reserved .example TLD; no real person or account.",
+    "expected_reason_codes": [
+      "brand_lookalike_domain",
+      "sender_brand_mismatch",
+      "urgency_language",
+      "threat_language",
+      "otp_or_money_request"
+    ],
+    "expected_risk_level": "critical",
+    "extraction": {
+      "attachment_names": [],
+      "links": [
+        {
+          "display_text": "vietcombank.com.vn",
+          "url": "https://vietcombank-verify.example/login"
+        }
+      ],
+      "money_or_otp_request": true,
+      "sender_address": "security@vietcombank-verify.example",
+      "sender_display": "Vietcombank Security",
+      "urgency_signals": [
+        "URGENT: Your account will be locked within 24 hours",
+        "Verify now",
+        "enter your OTP code immediately"
+      ],
+      "visible_text": "URGENT: Your account will be locked within 24 hours\nDear customer,\nWe detected unusual activity on your account.\nVerify now and enter your OTP code immediately,\nor your account will be locked within 24 hours.\nvietcombank.com.vn\nhttps://vietcombank-verify.example/login"
+    }
+  },
+  "demo2_fake_extension_invoice.png": {
+    "description": "Synthetic Vietnamese invoice email with a fake/double-extension attachment (invoice_hoa_don_12-2026.pdf.exe: looks like a PDF, really an executable) plus urgency/threat language. Sender uses the reserved .example TLD.",
+    "expected_reason_codes": [
+      "fake_double_extension",
+      "urgency_language",
+      "threat_language"
+    ],
+    "expected_risk_level": "high",
+    "extraction": {
+      "attachment_names": [
+        "invoice_hoa_don_12-2026.pdf.exe"
+      ],
+      "links": [],
+      "money_or_otp_request": false,
+      "sender_address": "ketoan@abc-supplies.example",
+      "sender_display": "Kế toán ABC",
+      "urgency_signals": [
+        "Khẩn cấp",
+        "mở file đính kèm ngay",
+        "đơn hàng sẽ bị tạm dừng"
+      ],
+      "visible_text": "Khẩn cấp: Hóa đơn tháng 12/2026\nKính gửi quý khách,\nVui lòng mở file đính kèm ngay để kiểm tra\nhóa đơn tháng 12/2026.\nNếu không xử lý, đơn hàng sẽ bị tạm dừng.\nĐính kèm:\ninvoice_hoa_don_12-2026.pdf.exe"
+    }
+  },
+  "demo3_safe_invoice.png": {
+    "description": "Synthetic safe invoice email: matching sender/link domain (acme-supplies.example), plain .pdf attachment, no urgency, threat, OTP or transfer request.",
+    "expected_reason_codes": [],
+    "expected_risk_level": "low",
+    "extraction": {
+      "attachment_names": [
+        "invoice_2026-1201.pdf"
+      ],
+      "links": [
+        {
+          "display_text": "https://acme-supplies.example/invoices/2026-1201",
+          "url": "https://acme-supplies.example/invoices/2026-1201"
+        }
+      ],
+      "money_or_otp_request": false,
+      "sender_address": "billing@acme-supplies.example",
+      "sender_display": "Acme Supplies",
+      "urgency_signals": [],
+      "visible_text": "Invoice #2026-1201 from Acme Supplies\nHello,\nThank you for your order. Invoice #2026-1201\ntotal is 1,250,000 VND. Payment is due within 14 days.\nView invoice:\nhttps://acme-supplies.example/invoices/2026-1201\ninvoice_2026-1201.pdf"
+    }
+  }
+}
